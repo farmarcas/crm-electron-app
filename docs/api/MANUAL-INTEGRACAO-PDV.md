@@ -124,6 +124,10 @@ enviado, é registrado junto ao atendimento. Se algum campo do vendedor vier com
 tipo inválido, ele é descartado e a identificação segue normalmente — o vendedor
 nunca derruba um atendimento.
 
+**Envie o CNPJ da filial onde o computador do caixa está**, não o da rede ou do grupo
+econômico. A API não compara esse CNPJ com o da farmácia logada no CRM Radar, e
+uma diferença entre eles não recusa o atendimento.
+
 **Uma nova identificação substitui a anterior**, e a cesta registrada até então é
 descartada.
 
@@ -164,13 +168,33 @@ Content-Type: application/json
 | Campo | Tipo | Obrigatório | Regra |
 |---|---|---|---|
 | `sales_items` | Array | Sim | A cesta inteira. Máximo 500 itens |
-| `sales_items[].id` | Integer | Sim | Identificador do produto |
+| `sales_items[].id` | Integer | Sim | Identificador do produto no sistema da loja. Valor máximo 9007199254740991 |
 | `sales_items[].name` | String | Sim | 1 a 200 caracteres |
 | `sales_items[].quantity` | Integer | Sim | Zero ou positivo |
-| `sales_items[].stock` | Integer | Sim | Pode ser negativo |
-| `sales_items[].price` | Número | Sim | Zero ou positivo. Aceita decimal |
-| `sales_items[].ean` | String | Sim | 1 a 20 caracteres |
-| `sales_items[].sku` | String | Sim | 1 a 64 caracteres |
+| `sales_items[].stock` | Integer | Sim | Estoque atual, sem descontar a venda em andamento. Pode ser negativo |
+| `sales_items[].price` | Número | Sim | Preço unitário **líquido**, com desconto. Zero ou positivo. Aceita decimal |
+| `sales_items[].ean` | String | Sim | 1 a 20 caracteres, no formato do cadastro do produto |
+| `sales_items[].sku` | String | Sim | 1 a 64 caracteres. Sem SKU próprio, repita o EAN |
+
+### Regras de preenchimento
+
+**`id` vai até 9007199254740991.** O valor é lido como número de precisão dupla.
+Acima desse limite ele é arredondado sem aviso e a API responde 200 com o ID
+alterado (`1234567890123456789` vira `1234567890123456800`). Um `id` do tipo
+INT8 precisa ficar abaixo desse valor.
+
+**`price` é o preço de uma unidade, já com desconto.** Com preço de tabela de
+R$ 50,00 e desconto de R$ 10,00, envie `40.00`. Não envie o total da linha. Casas
+decimais são mantidas como enviadas (`12.5459`); não é preciso arredondar.
+
+**`stock` é o estoque atual.** Não desconte a quantidade da venda em andamento.
+Estoque negativo vai como está (`-15`, não `0`).
+
+**`ean` é comparado literalmente.** `7891234567890` e `07891234567890` são
+códigos diferentes para a API. Envie sempre no mesmo formato do cadastro.
+
+**`sku` é obrigatório.** Envie o SKU do produto; quando o sistema não tiver um,
+repita o valor do campo `ean`.
 
 ### Comportamento
 
@@ -190,6 +214,12 @@ repetida**.
 **O limite prático é de tamanho, não de quantidade.** O corpo da requisição não
 pode passar de 64 KiB (65536 bytes); dependendo do tamanho dos nomes dos
 produtos, esse limite é atingido bem antes dos 500 itens.
+
+**Venda iniciada no Orçamento e continuada no PDV.** Cada computador roda o seu
+próprio CRM Radar, com um atendimento por vez, só em memória; não há identificador
+de sessão entre terminais. Quando o caixa abrir um orçamento vindo do balcão, o
+PDV envia de novo `/identification` e, em seguida, a cesta completa, incluindo os
+itens acrescentados no caixa. Para o CRM Radar do caixa, é um atendimento novo.
 
 ### Respostas
 
@@ -442,3 +472,12 @@ esteja chegando — sem exigir uma segunda rodada de integração.
 3. Nunca bloquear a venda esperando resposta.
 4. Conexão recusada e respostas de erro: registrar no log, seguir em silêncio.
 5. Serializar as chamadas de cesta.
+6. Orçamento aberto em outro computador: reenviar a identificação e a cesta completa.
+
+---
+
+## 11. Histórico de alterações
+
+| Versão do CRM Radar | Alteração |
+|---|---|
+| 0.0.38 | `/identification` passa a validar o dígito verificador de CPF e CNPJ e a recusar números com todos os dígitos iguais. A recusa é 422 com `details` indicando o campo (`required`, `invalid_type`, `invalid_length`, `invalid_check_digit`). Até a 0.0.37, CPF ou CNPJ com dígito errado recebia 200 e o 422 da identificação vinha sem `details` |
