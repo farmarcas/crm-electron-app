@@ -6,8 +6,8 @@ const assert = require("node:assert/strict");
 const { handleIdentification } = require("../../server/routes/identification");
 const store = require("../../server/session-store");
 
-const CNPJ = "12345678000190";
-const CPF = "12345678901";
+const CNPJ = "12345678000195";
+const CPF = "12345678909";
 
 const createResSpy = () => {
   const res = {
@@ -78,8 +78,8 @@ describe("handleIdentification - identificacao aceita", () => {
 
   it("normaliza CNPJ e CPF com pontuacao", () => {
     const { res } = call({
-      store: { cnpj: "12.345.678/0001-90" },
-      customer: { cpf: "123.456.789-01" }
+      store: { cnpj: "12.345.678/0001-95" },
+      customer: { cpf: "123.456.789-09" }
     });
 
     assert.equal(res.status, 200);
@@ -89,9 +89,9 @@ describe("handleIdentification - identificacao aceita", () => {
 
   it("uma nova identificacao substitui a anterior", () => {
     call({ store: { cnpj: CNPJ }, customer: { cpf: CPF } });
-    call({ store: { cnpj: "98765432000110" }, customer: { cpf: "10987654321" } });
+    call({ store: { cnpj: "98765432000198" }, customer: { cpf: "10987654357" } });
 
-    assert.equal(store.getCurrentSession().customer.cpf, "10987654321");
+    assert.equal(store.getCurrentSession().customer.cpf, "10987654357");
   });
 
   it("nao devolve dado de cliente na resposta", () => {
@@ -104,28 +104,57 @@ describe("handleIdentification - identificacao aceita", () => {
 });
 
 describe("handleIdentification - identificacao recusada", () => {
+  const CPF_REQ = { path: "customer.cpf", code: "required" };
+  const CNPJ_REQ = { path: "store.cnpj", code: "required" };
+  const CPF_LEN = { path: "customer.cpf", code: "invalid_length", expected: "11 digits" };
+  const CNPJ_LEN = { path: "store.cnpj", code: "invalid_length", expected: "14 digits" };
+  const CPF_DV = { path: "customer.cpf", code: "invalid_check_digit" };
+  const CNPJ_DV = { path: "store.cnpj", code: "invalid_check_digit" };
+
   const invalidos = [
-    ["CNPJ curto", { store: { cnpj: "1234567800019" }, customer: { cpf: CPF } }],
-    ["CNPJ longo", { store: { cnpj: "123456780001900" }, customer: { cpf: CPF } }],
-    ["CNPJ vazio", { store: { cnpj: "" }, customer: { cpf: CPF } }],
-    ["CNPJ ausente", { store: {}, customer: { cpf: CPF } }],
-    ["store ausente", { customer: { cpf: CPF } }],
-    ["CPF curto", { store: { cnpj: CNPJ }, customer: { cpf: "1234567890" } }],
-    ["CPF longo", { store: { cnpj: CNPJ }, customer: { cpf: "123456789012" } }],
-    ["CPF vazio", { store: { cnpj: CNPJ }, customer: { cpf: "" } }],
-    ["customer ausente", { store: { cnpj: CNPJ } }],
-    ["corpo vazio", {}],
-    ["CNPJ so com pontuacao", { store: { cnpj: "../..-/" }, customer: { cpf: CPF } }]
+    ["CNPJ curto", { store: { cnpj: "1234567800019" }, customer: { cpf: CPF } }, [CNPJ_LEN]],
+    ["CNPJ longo", { store: { cnpj: "123456780001950" }, customer: { cpf: CPF } }, [CNPJ_LEN]],
+    ["CNPJ vazio", { store: { cnpj: "" }, customer: { cpf: CPF } }, [CNPJ_REQ]],
+    ["CNPJ nulo", { store: { cnpj: null }, customer: { cpf: CPF } }, [CNPJ_REQ]],
+    ["CNPJ ausente", { store: {}, customer: { cpf: CPF } }, [CNPJ_REQ]],
+    ["store ausente", { customer: { cpf: CPF } }, [CNPJ_REQ]],
+    ["CNPJ objeto", { store: { cnpj: { a: 1 } }, customer: { cpf: CPF } }, [
+      { path: "store.cnpj", code: "invalid_type", expected: "string" }
+    ]],
+    ["CNPJ com DV errado", { store: { cnpj: "12345678000190" }, customer: { cpf: CPF } }, [CNPJ_DV]],
+    ["CNPJ com digitos repetidos", { store: { cnpj: "11111111111111" }, customer: { cpf: CPF } }, [CNPJ_DV]],
+    ["CPF curto", { store: { cnpj: CNPJ }, customer: { cpf: "1234567890" } }, [CPF_LEN]],
+    ["CPF longo", { store: { cnpj: CNPJ }, customer: { cpf: "123456789092" } }, [CPF_LEN]],
+    ["CPF vazio", { store: { cnpj: CNPJ }, customer: { cpf: "" } }, [CPF_REQ]],
+    ["customer ausente", { store: { cnpj: CNPJ } }, [CPF_REQ]],
+    ["CPF com DV errado", { store: { cnpj: CNPJ }, customer: { cpf: "12345678901" } }, [CPF_DV]],
+    ["CPF com DV errado e pontuacao", { store: { cnpj: CNPJ }, customer: { cpf: "123.456.789-01" } }, [CPF_DV]],
+    ["CPF com digitos repetidos", { store: { cnpj: CNPJ }, customer: { cpf: "11111111111" } }, [CPF_DV]],
+    ["corpo vazio", {}, [CNPJ_REQ, CPF_REQ]],
+    ["CNPJ e CPF invalidos juntos", { store: { cnpj: "123" }, customer: { cpf: "12345678901" } }, [CNPJ_LEN, CPF_DV]],
+    ["CNPJ so com pontuacao", { store: { cnpj: "../..-/" }, customer: { cpf: CPF } }, [CNPJ_LEN]]
   ];
 
-  for (const [rotulo, body] of invalidos) {
-    it(`recusa com 422: ${rotulo}`, () => {
+  for (const [rotulo, body, details] of invalidos) {
+    it(`recusa com 422 e indica o campo: ${rotulo}`, () => {
       const { res } = call(body);
 
       assert.equal(res.status, 422);
-      assert.deepEqual(res.body, { error: "invalid_payload" });
+      assert.deepEqual(res.body, { error: "invalid_payload", details });
     });
   }
+
+  it("a recusa nao repete o valor recebido", () => {
+    const { res } = call({ store: { cnpj: "12345678000190" }, customer: { cpf: "12345678901" } });
+
+    assert.ok(!res.raw.includes("12345678901"));
+    assert.ok(!res.raw.includes("12345678000190"));
+  });
+
+  it("aceita CPF numerico (comportamento anterior mantido)", () => {
+    const { res } = call({ store: { cnpj: CNPJ }, customer: { cpf: 12345678909 } });
+    assert.equal(res.status, 200);
+  });
 
   it("nao abre sessao ao recusar", () => {
     call({ store: { cnpj: "123" }, customer: { cpf: CPF } });
@@ -160,14 +189,21 @@ describe("handleIdentification - log mascarado", () => {
     assert.ok(!log.texto.includes("1234567890"));
   });
 
+  it("nao registra CPF em claro quando recusa por DV", () => {
+    const { log } = call({ store: { cnpj: CNPJ }, customer: { cpf: "12345678901" } });
+
+    assert.ok(!log.texto.includes("12345678901"));
+    assert.match(log.texto, /customer\.cpf:invalid_check_digit/);
+  });
+
   it("nao vaza o CPF nem quando ele chega pontuado", () => {
     const { log } = call({
-      store: { cnpj: "12.345.678/0001-90" },
-      customer: { cpf: "123.456.789-01" }
+      store: { cnpj: "12.345.678/0001-95" },
+      customer: { cpf: "123.456.789-09" }
     });
 
     assert.ok(!log.texto.includes(CPF));
-    assert.ok(!log.texto.includes("123.456.789-01"));
+    assert.ok(!log.texto.includes("123.456.789-09"));
   });
 });
 
@@ -288,7 +324,7 @@ describe("handleIdentification - vendedor", () => {
   });
 
   it("avisa em warn quando descarta, sem ecoar o valor recebido", () => {
-    const { log } = call(comSeller({ id: { segredo: "12345678901" }, name: "Ana" }));
+    const { log } = call(comSeller({ id: { segredo: "12345678909" }, name: "Ana" }));
 
     const warns = log.calls.filter((c) => c.level === "warn");
     assert.equal(warns.length, 1);

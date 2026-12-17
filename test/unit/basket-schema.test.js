@@ -228,7 +228,7 @@ describe("basket-schema - corpo malformado", () => {
 
 describe("basket-schema - nao vaza o valor recebido", () => {
   it("nunca ecoa o valor recebido nos detalhes do erro", () => {
-    const cpfLike = "12345678901";
+    const cpfLike = "12345678909";
     const result = validateBasket({
       sales_items: [{ ...ITEM_A, quantity: cpfLike, name: cpfLike + "-nome" }]
     });

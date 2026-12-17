@@ -100,22 +100,24 @@ Content-Type: application/json
 
 ```json
 {
-  "store":    { "cnpj": "12345678000190" },
-  "customer": { "cpf": "12345678901" },
+  "store":    { "cnpj": "12345678000195" },
+  "customer": { "cpf": "12345678909" },
   "seller":   { "id": 42, "name": "Ana Souza" }
 }
 ```
 
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
-| `store.cnpj` | String | Sim | CNPJ da loja — 14 dígitos |
-| `customer.cpf` | String | Sim | CPF do cliente — 11 dígitos |
+| `store.cnpj` | String | Sim | CNPJ da loja — 14 dígitos, com dígito verificador válido |
+| `customer.cpf` | String | Sim | CPF do cliente — 11 dígitos, com dígito verificador válido |
 | `seller.id` | Integer ou String | Não | Identificador do vendedor |
 | `seller.name` | String | Não | Nome do vendedor, até 120 caracteres |
 
-**CPF e CNPJ podem ser enviados com ou sem pontuação.** `12.345.678/0001-90` e
-`12345678000190` são equivalentes. A validação é de quantidade de dígitos: 14
-para o CNPJ, 11 para o CPF. O dígito verificador não é conferido.
+**CPF e CNPJ podem ser enviados com ou sem pontuação.** `12.345.678/0001-95` e
+`12345678000195` são equivalentes. A validação confere a quantidade de dígitos
+(14 para o CNPJ, 11 para o CPF) e o dígito verificador. Números com todos os
+dígitos iguais (`11111111111`) são recusados. Na recusa, o atendimento não é
+aberto e o painel não é acionado.
 
 **O vendedor é opcional.** A chamada funciona normalmente sem ele. Quando
 enviado, é registrado junto ao atendimento. Se algum campo do vendedor vier com
@@ -130,7 +132,7 @@ descartada.
 | Status | Corpo | Significado |
 |---|---|---|
 | 200 | `{"ok":true}` | Atendimento aberto |
-| 422 | `{"error":"invalid_payload"}` | CNPJ ou CPF ausente ou com quantidade de dígitos incorreta |
+| 422 | `{"error":"invalid_payload","details":[...]}` | CNPJ ou CPF ausente ou inválido — ver seção 6 |
 
 A resposta chega em menos de 100 ms e nunca contém dado do cliente.
 
@@ -213,7 +215,7 @@ A resposta nunca contém dado do cliente e nunca contém sugestão de produto.
 | **405** | *(vazio)* | Método diferente de `POST` |
 | **413** | *(vazio)* | Corpo acima de 64 KiB |
 | **415** | *(vazio)* | `Content-Type` ausente ou diferente de `application/json` |
-| **422** | `{"error":"invalid_payload"}` | Payload inválido |
+| **422** | `{"error":"invalid_payload","details":[...]}` | Payload inválido |
 | **500** | *(vazio)* | Falha interna |
 
 > **Respostas 403, 404, 405, 413, 415 e 500 não têm corpo nem cabeçalho
@@ -222,10 +224,31 @@ A resposta nunca contém dado do cliente e nunca contém sugestão de produto.
 
 ### Detalhamento do 422
 
-A chamada de identificação retorna apenas `{"error":"invalid_payload"}`.
+As duas chamadas retornam um array `details` indicando quais campos estão
+incorretos e por quê.
 
-A chamada de cesta acrescenta um array `details` indicando quais campos estão
-incorretos:
+#### Identificação
+
+```json
+{
+  "error": "invalid_payload",
+  "details": [
+    { "path": "customer.cpf", "code": "invalid_check_digit" }
+  ]
+}
+```
+
+O `path` é sempre `store.cnpj` ou `customer.cpf`. Quando os dois estão
+incorretos, os dois aparecem.
+
+| Código | Significado |
+|---|---|
+| `required` | Campo ausente, nulo ou vazio |
+| `invalid_type` | Valor que não é texto nem número |
+| `invalid_length` | Quantidade de dígitos diferente de 11 (CPF) ou 14 (CNPJ). `expected` traz o esperado, ex.: `"11 digits"` |
+| `invalid_check_digit` | Dígito verificador incorreto, ou todos os dígitos iguais |
+
+#### Cesta
 
 ```json
 {
@@ -290,7 +313,7 @@ Os exemplos usam `curl.exe` e funcionam no **Prompt de Comando** e no
 ### Abrir o atendimento
 
 ```bash
-curl.exe -i -X POST http://127.0.0.1:50505/identification -H "Content-Type: application/json" -d "{\"store\":{\"cnpj\":\"12345678000190\"},\"customer\":{\"cpf\":\"12345678901\"}}"
+curl.exe -i -X POST http://127.0.0.1:50505/identification -H "Content-Type: application/json" -d "{\"store\":{\"cnpj\":\"12345678000195\"},\"customer\":{\"cpf\":\"12345678909\"}}"
 ```
 
 Resposta esperada:
@@ -305,7 +328,7 @@ Content-Type: application/json
 ### Abrir o atendimento com vendedor e pontuação
 
 ```bash
-curl.exe -i -X POST http://127.0.0.1:50505/identification -H "Content-Type: application/json" -d "{\"store\":{\"cnpj\":\"12.345.678/0001-90\"},\"customer\":{\"cpf\":\"123.456.789-01\"},\"seller\":{\"id\":42,\"name\":\"Ana Souza\"}}"
+curl.exe -i -X POST http://127.0.0.1:50505/identification -H "Content-Type: application/json" -d "{\"store\":{\"cnpj\":\"12.345.678/0001-95\"},\"customer\":{\"cpf\":\"123.456.789-09\"},\"seller\":{\"id\":42,\"name\":\"Ana Souza\"}}"
 ```
 
 ### Enviar a cesta com um item
@@ -343,6 +366,21 @@ Content-Type: application/json
 {"error":"invalid_payload","details":[{"path":"sales_items[0].id","code":"invalid_type","expected":"integer"}]}
 ```
 
+Recusa de identificação por CPF inválido:
+
+```bash
+curl.exe -i -X POST http://127.0.0.1:50505/identification -H "Content-Type: application/json" -d "{\"store\":{\"cnpj\":\"12345678000195\"},\"customer\":{\"cpf\":\"12345678901\"}}"
+```
+
+Resposta esperada:
+
+```
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{"error":"invalid_payload","details":[{"path":"customer.cpf","code":"invalid_check_digit"}]}
+```
+
 > Em sistemas Linux ou macOS, use `curl` no lugar de `curl.exe`. As aspas
 > escapadas funcionam do mesmo jeito.
 
@@ -371,7 +409,7 @@ que deve ser tratado em silêncio, sem alertar o operador.
 | 405 | Método diferente de `POST` |
 | 413 | Cesta grande demais. Corpo limitado a 64 KiB |
 | 415 | `Content-Type` ausente ou diferente de `application/json` |
-| 422 na identificação | CNPJ sem 14 dígitos ou CPF sem 11 dígitos |
+| 422 na identificação | Ver `details`: CNPJ ou CPF ausente, com dígitos a mais ou a menos, ou com dígito verificador inválido |
 | 422 na cesta | Ver `details` na resposta |
 | Nada aparece no painel | Confirme que a identificação retornou 200 antes de enviar a cesta |
 

@@ -58,9 +58,11 @@ paths:
         Enviada uma vez por atendimento, quando o CPF do cliente é capturado.
         Abre o atendimento e o painel do CRM Radar carrega sozinho.
 
-        - CPF e CNPJ podem ser enviados com ou sem pontuação. A validação conta os
-          dígitos: 14 para o CNPJ, 11 para o CPF. O dígito verificador não é
-          conferido.
+        - CPF e CNPJ podem ser enviados com ou sem pontuação. A validação confere
+          a quantidade de dígitos (14 para o CNPJ, 11 para o CPF) e o dígito
+          verificador. Números com todos os dígitos iguais são recusados.
+        - Quando a chamada é recusada, o array details indica qual campo está
+          incorreto e por quê. O atendimento não é aberto.
         - O vendedor é opcional. Um campo do vendedor com tipo ou tamanho inválido
           é descartado, e a identificação segue normalmente.
         - Uma nova identificação substitui a anterior e descarta a cesta
@@ -77,28 +79,28 @@ paths:
                 x-expected-status: 200
                 value:
                   store:
-                    cnpj: "12345678000190"
+                    cnpj: "12345678000195"
                   customer:
-                    cpf: "12345678901"
+                    cpf: "12345678909"
               comVendedor:
                 summary: Com pontuação e vendedor
                 x-expected-status: 200
                 value:
                   store:
-                    cnpj: "12.345.678/0001-90"
+                    cnpj: "12.345.678/0001-95"
                   customer:
-                    cpf: "123.456.789-01"
+                    cpf: "123.456.789-09"
                   seller:
                     id: 42
                     name: "Ana Souza"
-              cpfIncompleto:
-                summary: CPF com um dígito a menos (recusado)
+              cpfInvalido:
+                summary: CPF com dígito verificador errado (recusado)
                 x-expected-status: 422
                 value:
                   store:
-                    cnpj: "12345678000190"
+                    cnpj: "12345678000195"
                   customer:
-                    cpf: "1234567890"
+                    cpf: "12345678901"
       responses:
         "200":
           $ref: "#/components/responses/Accepted"
@@ -113,13 +115,16 @@ paths:
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
-          description: "CNPJ ou CPF ausente, ou com quantidade de dígitos incorreta."
+          description: "CNPJ ou CPF ausente ou inválido. O array details indica quais."
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/IdentificationError"
+                $ref: "#/components/schemas/IdentificationValidationError"
               example:
                 error: invalid_payload
+                details:
+                  - path: customer.cpf
+                    code: invalid_check_digit
         "500":
           $ref: "#/components/responses/InternalError"
   /basket:
@@ -247,8 +252,8 @@ components:
           properties:
             cnpj:
               type: string
-              description: "CNPJ da loja: 14 dígitos, com ou sem pontuação."
-              example: "12345678000190"
+              description: "CNPJ da loja: 14 dígitos com dígito verificador válido, com ou sem pontuação."
+              example: "12345678000195"
         customer:
           type: object
           required:
@@ -256,8 +261,8 @@ components:
           properties:
             cpf:
               type: string
-              description: "CPF do cliente: 11 dígitos, com ou sem pontuação."
-              example: "12345678901"
+              description: "CPF do cliente: 11 dígitos com dígito verificador válido, com ou sem pontuação."
+              example: "12345678909"
         seller:
           $ref: "#/components/schemas/Seller"
     Seller:
@@ -353,15 +358,49 @@ components:
           type: string
           enum:
             - invalid_json
-    IdentificationError:
+    IdentificationValidationError:
       type: object
       required:
         - error
+        - details
       properties:
         error:
           type: string
           enum:
             - invalid_payload
+        details:
+          type: array
+          description: Campos incorretos. Nunca repete o valor recebido.
+          items:
+            $ref: "#/components/schemas/IdentificationValidationDetail"
+    IdentificationValidationDetail:
+      type: object
+      required:
+        - path
+        - code
+      properties:
+        path:
+          type: string
+          description: Campo incorreto.
+          enum:
+            - store.cnpj
+            - customer.cpf
+          example: "customer.cpf"
+        code:
+          type: string
+          description: |
+            - `required`: campo ausente, nulo ou vazio
+            - `invalid_type`: valor que não é texto nem número
+            - `invalid_length`: quantidade de dígitos diferente de 11 (CPF) ou 14 (CNPJ)
+            - `invalid_check_digit`: dígito verificador incorreto, ou todos os dígitos iguais
+          enum:
+            - required
+            - invalid_type
+            - invalid_length
+            - invalid_check_digit
+        expected:
+          type: string
+          description: "Presente em invalid_type e invalid_length. Ex.: \"11 digits\"."
     BasketValidationError:
       type: object
       required:
