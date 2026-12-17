@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: CRM Radar — API local de integração com PDV
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Serviço HTTP do CRM Radar para integração com sistemas de PDV / Orçamento
     Balcão.
@@ -315,7 +315,9 @@ components:
       properties:
         id:
           type: integer
-          description: Identificador do produto.
+          description: |
+            Identificador do produto no sistema da loja. Valor máximo
+            9007199254740991: acima dele o número é arredondado sem aviso.
           example: 8801
         name:
           type: string
@@ -330,24 +332,24 @@ components:
           example: 1
         stock:
           type: integer
-          description: Estoque atual. Pode ser negativo.
+          description: Estoque atual, sem descontar a venda em andamento. Pode ser negativo.
           example: 34
         price:
           type: number
           minimum: 0
-          description: "Preço unitário. Aceita decimal, com ponto."
+          description: "Preço unitário líquido (já com desconto), não o total da linha. Aceita decimal, com ponto."
           example: 12.9
         ean:
           type: string
           minLength: 1
           maxLength: 20
-          description: EAN do produto.
+          description: "EAN do produto, no formato do cadastro. Comparado literalmente: 7891234567890 e 07891234567890 são diferentes."
           example: "7891234567890"
         sku:
           type: string
           minLength: 1
           maxLength: 64
-          description: SKU do produto.
+          description: SKU do produto. Sem SKU próprio, repita o valor de ean.
           example: "DIP500"
     InvalidJsonError:
       type: object
