@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "CRM Radar - API local do PDV",
-    "description": "Integração PDV / Orçamento Balcão com o CRM Radar.\n\nPré-requisito: o CRM Radar precisa estar em execução no computador. A API escuta apenas em 127.0.0.1:50505.\n\nOs requests estão numerados e devem ser executados NESTA ORDEM — o Collection Runner conta a história inteira do atendimento, do carrinho vazio até a troca de cliente.\n\nO Content-Type precisa ser application/json; parâmetros como charset são aceitos (ver request 10). A mesma API também pode ser explorada pela documentação interativa em http://127.0.0.1:50505/docs.",
+    "description": "Integração PDV / Orçamento Balcão com o CRM Radar.\n\nPré-requisito: o CRM Radar precisa estar em execução no computador. A API escuta apenas em 127.0.0.1:50505.\n\nOs requests estão numerados e devem ser executados NESTA ORDEM — o Collection Runner conta a história inteira do atendimento, do carrinho vazio até a troca de cliente.\n\nO Content-Type precisa ser application/json; parâmetros como charset são aceitos (ver request 11). A mesma API também pode ser explorada pela documentação interativa em http://127.0.0.1:50505/docs.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -51,8 +51,8 @@
               "pm.test('responde 200', () => pm.response.to.have.status(200));",
               "pm.test('nao devolve dado de cliente', () => {",
               "  const raw = pm.response.text();",
-              "  pm.expect(raw).to.not.include('12345678901');",
-              "  pm.expect(raw).to.not.include('12345678000190');",
+              "  pm.expect(raw).to.not.include('12345678909');",
+              "  pm.expect(raw).to.not.include('12345678000195');",
               "});"
             ]
           }
@@ -65,7 +65,7 @@
         "body": {
           "mode": "raw",
           "options": { "raw": { "language": "json" } },
-          "raw": "{\n  \"store\": { \"cnpj\": \"12.345.678/0001-90\" },\n  \"customer\": { \"cpf\": \"123.456.789-01\" },\n  \"seller\": { \"id\": 42, \"name\": \"Ana Souza\" }\n}"
+          "raw": "{\n  \"store\": { \"cnpj\": \"12.345.678/0001-95\" },\n  \"customer\": { \"cpf\": \"123.456.789-09\" },\n  \"seller\": { \"id\": 42, \"name\": \"Ana Souza\" }\n}"
         },
         "description": "CPF e CNPJ podem vir com ou sem pontuação. Abre o atendimento e faz o painel carregar sozinho."
       }
@@ -205,7 +205,38 @@
       }
     },
     {
-      "name": "8. Novo cliente zera a cesta",
+      "name": "8. Erro - CPF invalido na identificacao (422)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('responde 422', () => pm.response.to.have.status(422));",
+              "pm.test('diz que o digito verificador do CPF esta errado', () => {",
+              "  const b = pm.response.json();",
+              "  pm.expect(b.error).to.eql('invalid_payload');",
+              "  pm.expect(b.details).to.eql([{ path: 'customer.cpf', code: 'invalid_check_digit' }]);",
+              "});",
+              "pm.test('nao repete o CPF recebido', () => pm.expect(pm.response.text()).to.not.include('12345678901'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/identification", "host": ["{{baseUrl}}"], "path": ["identification"] },
+        "body": {
+          "mode": "raw",
+          "options": { "raw": { "language": "json" } },
+          "raw": "{\n  \"store\":    { \"cnpj\": \"12345678000195\" },\n  \"customer\": { \"cpf\": \"12345678901\" }\n}"
+        },
+        "description": "CPF com 11 dígitos, mas com dígito verificador errado. A chamada é recusada, details indica o campo, e o atendimento em andamento não é alterado."
+      }
+    },
+    {
+      "name": "9. Novo cliente zera a cesta",
       "event": [
         {
           "listen": "test",
@@ -225,12 +256,12 @@
         "body": {
           "mode": "raw",
           "options": { "raw": { "language": "json" } },
-          "raw": "{\n  \"store\": { \"cnpj\": \"98765432000110\" },\n  \"customer\": { \"cpf\": \"10987654321\" }\n}"
+          "raw": "{\n  \"store\": { \"cnpj\": \"98765432000198\" },\n  \"customer\": { \"cpf\": \"10987654357\" }\n}"
         }
       }
     },
     {
-      "name": "9. Guard - Content-Type diferente de JSON (415)",
+      "name": "10. Guard - Content-Type diferente de JSON (415)",
       "event": [
         {
           "listen": "test",
@@ -256,7 +287,7 @@
       }
     },
     {
-      "name": "10. Content-Type com charset (aceito)",
+      "name": "11. Content-Type com charset (aceito)",
       "event": [
         {
           "listen": "test",

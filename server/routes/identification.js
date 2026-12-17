@@ -1,16 +1,13 @@
 const { respondJson } = require("../http");
 const { maskCpf, maskCnpj } = require("../mask");
 const { isPlainObject, isAbsent, validateField } = require("../validate");
+const { validateDocument, onlyDigits } = require("../document");
 
 const SELLER_ID_SPECS = [
   { type: "integer" },
   { type: "string", min: 1, max: 64 }
 ];
 const SELLER_NAME_SPEC = { type: "string", min: 1, max: 120 };
-
-function normalizeDigits(value) {
-  return String(value ?? "").replace(/\D/g, "");
-}
 
 function parseSeller(body, logger) {
   const raw = body?.seller;
@@ -45,14 +42,23 @@ function parseSeller(body, logger) {
 }
 
 function handleIdentification(body, res, { store, getMainWindow, logger }) {
-  const cnpj = normalizeDigits(body?.store?.cnpj);
-  const cpf = normalizeDigits(body?.customer?.cpf);
+  const rawCnpj = isPlainObject(body?.store) ? body.store.cnpj : undefined;
+  const rawCpf = isPlainObject(body?.customer) ? body.customer.cpf : undefined;
+  const cnpjResult = validateDocument("store.cnpj", rawCnpj, "cnpj");
+  const cpfResult = validateDocument("customer.cpf", rawCpf, "cpf");
 
-  if (cnpj.length !== 14 || cpf.length !== 11) {
-    respondJson(res, 422, { error: "invalid_payload" });
-    logger.warn(`API local: /identification recusada — cnpj=${maskCnpj(cnpj)} cpf=${maskCpf(cpf)}`);
+  const details = [cnpjResult, cpfResult].filter((r) => !r.ok).map((r) => r.error);
+  if (details.length > 0) {
+    respondJson(res, 422, { error: "invalid_payload", details });
+    logger.warn(
+      `API local: /identification recusada — ${details.map((d) => `${d.path}:${d.code}`).join(", ")}` +
+        ` (cnpj=${maskCnpj(onlyDigits(rawCnpj))} cpf=${maskCpf(onlyDigits(rawCpf))})`
+    );
     return;
   }
+
+  const cnpj = cnpjResult.digits;
+  const cpf = cpfResult.digits;
 
   const seller = parseSeller(body, logger);
   store.openSession({ cnpj, cpf, seller });

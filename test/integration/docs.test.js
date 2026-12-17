@@ -201,7 +201,7 @@ describe("GET /docs - arquivo do Swagger UI ausente no pacote", () => {
     const ident = await request({
       port: portaSemAssets,
       path: "/identification",
-      json: { store: { cnpj: "12345678000190" }, customer: { cpf: "12345678901" } }
+      json: { store: { cnpj: "12345678000195" }, customer: { cpf: "12345678909" } }
     });
     assert.equal(ident.status, 200);
 
@@ -221,7 +221,7 @@ describe("GET /docs - arquivo do Swagger UI ausente no pacote", () => {
 });
 
 describe("Try it out - chamadas da mesma origem", () => {
-  const IDENTIFICACAO = { store: { cnpj: "12345678000190" }, customer: { cpf: "12345678901" } };
+  const IDENTIFICACAO = { store: { cnpj: "12345678000195" }, customer: { cpf: "12345678909" } };
   const ITEM = {
     id: 8801, name: "Dipirona 500mg 20cp",
     quantity: 1, stock: 34, price: 12.9, ean: "7891234567890", sku: "DIP500"
@@ -236,7 +236,7 @@ describe("Try it out - chamadas da mesma origem", () => {
     });
 
     assert.equal(res.status, 200);
-    assert.equal(store.getCurrentSession().customer.cpf, "12345678901");
+    assert.equal(store.getCurrentSession().customer.cpf, "12345678909");
   });
 
   it("cesta enviada pela pagina e registrada", async () => {

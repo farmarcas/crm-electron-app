@@ -11,6 +11,7 @@ const YAML = require("yaml");
 const { minimatch } = require("minimatch");
 
 const { ITEM_FIELDS, MAX_ITEMS, validateBasket } = require("../../server/basket-schema");
+const { validateDocument } = require("../../server/document");
 const { SWAGGER_UI_FILES } = require("../../server/docs");
 const config = require("../../server/config");
 const routes = require("../../server/routes");
@@ -148,6 +149,29 @@ describe("especificacao x codigo - codigos do 422", () => {
   });
 });
 
+describe("especificacao x codigo - codigos do 422 da identificacao", () => {
+  it("lista exatamente os codigos que a validacao de CPF/CNPJ produz", () => {
+    const produzidos = new Set();
+    for (const kind of ["cpf", "cnpj"]) {
+      for (const valor of [undefined, { a: 1 }, "123", "11111111111111", "11111111111"]) {
+        const r = validateDocument("x", valor, kind);
+        if (!r.ok) produzidos.add(r.error.code);
+      }
+    }
+    const documentados = schemas.IdentificationValidationDetail.properties.code.enum;
+    assert.deepEqual([...documentados].sort(), [...produzidos].sort());
+  });
+
+  it("lista exatamente os campos que podem aparecer em details", async () => {
+    const res = await request({ port, path: "/identification", json: {} });
+    const paths = res.body.details.map((d) => d.path);
+    assert.deepEqual(
+      [...schemas.IdentificationValidationDetail.properties.path.enum].sort(),
+      paths.sort()
+    );
+  });
+});
+
 describe("especificacao x comportamento - vendedor", () => {
   const seller = schemas.Seller.properties;
   const idTexto = seller.id.oneOf.find((s) => s.type === "string");
@@ -156,7 +180,7 @@ describe("especificacao x comportamento - vendedor", () => {
     request({
       port,
       path: "/identification",
-      json: { store: { cnpj: "12345678000190" }, customer: { cpf: "12345678901" }, seller: vendedor }
+      json: { store: { cnpj: "12345678000195" }, customer: { cpf: "12345678909" }, seller: vendedor }
     });
 
   it("aceita id inteiro", async () => {

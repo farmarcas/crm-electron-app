@@ -18,8 +18,8 @@ const ITEM_B = {
 };
 
 const IDENTIFICACAO = {
-  store: { cnpj: "12345678000190" },
-  customer: { cpf: "12345678901" }
+  store: { cnpj: "12345678000195" },
+  customer: { cpf: "12345678909" }
 };
 
 const silentLogger = { info() {}, warn() {}, error() {}, debug() {} };
@@ -77,8 +77,8 @@ describe("integracao /basket - fluxo real do PDV", () => {
     await postBasket({ sales_items: [ITEM_A, ITEM_B] });
 
     await postIdentificacao({
-      store: { cnpj: "98765432000110" },
-      customer: { cpf: "10987654321" }
+      store: { cnpj: "98765432000198" },
+      customer: { cpf: "10987654357" }
     });
 
     assert.equal(store.getBasket(), null);

@@ -7,8 +7,8 @@ const { handleBasket } = require("../../server/routes/basket");
 const store = require("../../server/session-store");
 
 const IDENTIFICACAO = {
-  cnpj: "12345678000190",
-  cpf: "12345678901",
+  cnpj: "12345678000195",
+  cpf: "12345678909",
   seller: { id: 42, name: "Ana Souza" }
 };
 
@@ -137,14 +137,14 @@ describe("handleBasket - a resposta nao vaza dado", () => {
     const { res } = call({ sales_items: [ITEM_A] });
 
     assert.deepEqual(Object.keys(res.body), ["ok"]);
-    assert.ok(!res.raw.includes("12345678901"), "nao pode conter CPF");
-    assert.ok(!res.raw.includes("12345678000190"), "nao pode conter CNPJ");
+    assert.ok(!res.raw.includes("12345678909"), "nao pode conter CPF");
+    assert.ok(!res.raw.includes("12345678000195"), "nao pode conter CNPJ");
     assert.ok(!res.raw.includes("Ana Souza"), "nao pode conter vendedor");
   });
 
   it("nao ecoa o valor recebido no 422", () => {
     store.openSession(IDENTIFICACAO);
-    const cpfLike = "12345678901";
+    const cpfLike = "12345678909";
 
     const { res } = call({ sales_items: [{ ...ITEM_A, quantity: cpfLike }] });
 
@@ -163,7 +163,7 @@ describe("handleBasket - log", () => {
     assert.match(log.calls[0].args[0], /2 item/);
 
     const serialized = JSON.stringify(log.calls);
-    assert.ok(!serialized.includes("12345678901"));
+    assert.ok(!serialized.includes("12345678909"));
     assert.ok(!serialized.includes("Dipirona"));
   });
 
@@ -177,7 +177,7 @@ describe("handleBasket - log", () => {
 
   it("registra em warn quando recusa, sem PII", () => {
     store.openSession(IDENTIFICACAO);
-    const cpfLike = "12345678901";
+    const cpfLike = "12345678909";
 
     const { log } = call({ sales_items: [{ ...ITEM_A, quantity: cpfLike }] });
 

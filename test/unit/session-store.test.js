@@ -6,8 +6,8 @@ const assert = require("node:assert/strict");
 const store = require("../../server/session-store");
 
 const IDENTIFICACAO = {
-  cnpj: "12345678000190",
-  cpf: "12345678901",
+  cnpj: "12345678000195",
+  cpf: "12345678909",
   seller: { id: 42, name: "Ana Souza" }
 };
 
@@ -105,7 +105,7 @@ describe("session-store - ciclo de vida da sessao", () => {
     store.openSession(IDENTIFICACAO);
     store.setBasket([ITEM_A]);
 
-    store.openSession({ cnpj: "98765432000110", cpf: "10987654321" });
+    store.openSession({ cnpj: "98765432000198", cpf: "10987654357" });
 
     assert.equal(
       store.getBasket(),
@@ -118,14 +118,14 @@ describe("session-store - ciclo de vida da sessao", () => {
     store.openSession(IDENTIFICACAO);
     store.setBasket([ITEM_A, ITEM_B]);
 
-    store.openSession({ cnpj: "98765432000110", cpf: "10987654321" });
+    store.openSession({ cnpj: "98765432000198", cpf: "10987654357" });
     store.setBasket([ITEM_B]);
 
     assert.deepEqual(store.getBasket().items.map((i) => i.id), [4417]);
   });
 
   it("abre sessao sem vendedor", () => {
-    const session = store.openSession({ cnpj: "12345678000190", cpf: "12345678901" });
+    const session = store.openSession({ cnpj: "12345678000195", cpf: "12345678909" });
 
     assert.equal(session.seller, null);
     assert.equal(store.setBasket([ITEM_A]).status, "stored");
